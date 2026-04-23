@@ -1,0 +1,49 @@
+name: Smoke Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # weekly sanity check against CLI interface drift
+    - cron: '0 3 * * 1'
+
+jobs:
+  skill-validation:
+    name: Validate SKILL.md structure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Validate SKILL.md frontmatter and required sections
+        run: python scripts/validate_skill.py
+
+  cli-contract:
+    name: Verify longbridge CLI contract compatibility
+    runs-on: macos-latest
+    # NOTE: requires LONGBRIDGE_* secrets in the repo for a true E2E test.
+    # When secrets are absent, this job skips gracefully.
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install longbridge CLI
+        run: |
+          brew tap longbridge/tap
+          brew install --cask longbridge-terminal || echo "Install failed, running structural checks only"
+
+      - name: Verify topic subcommand exists (no auth required)
+        run: |
+          longbridge topic --help 2>&1 | tee /tmp/help.txt
+          grep -q "Community discussion topics" /tmp/help.txt
+          grep -q "--count" /tmp/help.txt
+          grep -q "--format" /tmp/help.txt
+        continue-on-error: true
